@@ -1,0 +1,85 @@
+.TH NIMENU 1 2026-12-05 nimenu "nimenu manual"
+.SH NAME
+nimenu \- single-row application launcher (native X11 window)
+.SH SYNOPSIS
+.B nimenu
+[\fIOPTIONS\fR] [\fIPROMPT\fR...]
+.SH DESCRIPTION
+.B nimenu
+opens a native, override-redirect window at the top (or bottom, via [window] position) of the screen
+: the input on the left, fuzzy-filtered suggestions to its
+right on the same row. Typing filters with matched characters
+highlighted; \fBTab\fR completes the selected suggestion,
+\fBEnter\fR runs it. Typing \fB!\fR filters the list to search-engine
+bangs (\fB!g\fR Google, \fB!yt\fR YouTube, \fB!w\fR Wikipedia, \fB!aw\fR
+ArchWiki, \fB!f\fR find files with fzf, \fB!help\fR lists them all);
+text matching no app is searched on Google instead.
+.PP
+Modules are named commands with prefixes, e.g. \fBgg\fR for a web search,
+\fBapp\fR for a native desktop-application index, \fBpo\fR for a fixed
+power menu. One-shot use is supported: \fBnimenu "gg arch wiki"\fR
+dispatches without opening the UI.
+.SH OPTIONS
+.TP
+\fB\-c\fR, \fB\-\-config\fR \fIPATH\fR
+Use an alternative configuration file.
+.TP
+\fB\-d\fR, \fB\-\-dry-run\fR
+Print the command that would run instead of executing it.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary of options and keybinds.
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Show the version.
+.SH KEYBINDS
+.TP
+.B Enter
+Run the selected suggestion. On a module prefix alone, arms it for an
+argument; on a provider (\fBapp\fR/\fBpo\fR), enters provider mode.
+.TP
+.B Tab
+Complete the selected module prefix into the input (again to undo).
+.TP
+.B Shift+Tab, Left, Right, Ctrl+P, Ctrl+N
+Move the selection (Right is next, Left is previous).
+.TP
+.B Up, Down, Home, End, Ctrl+A, Ctrl+E
+Move the text cursor (Up = left, Down = right). Ctrl+Left/Right jump by word.
+.TP
+.B Ctrl+W, Ctrl+U, Ctrl+K
+Delete word, clear line, delete to end of line.
+.TP
+.B Alt+Enter, Ctrl+Enter
+Run \fIgeneral.alternative_module\fR / \fIgeneral.control_module\fR.
+.TP
+.B Esc, Ctrl+C
+Cancel.
+.SH CONFIGURATION
+The configuration file is searched in this order:
+.IP 1. 4
+\fB$NIMENU_CONFIG\fR
+.IP 2. 4
+\fB$XDG_CONFIG_HOME/nimenu/config.toml\fR (or \fB~/.config/nimenu/config.toml\fR)
+.IP 3. 4
+\fB/etc/nimenu/config.toml\fR
+.PP
+An annotated example is installed to \fB/etc/nimenu/config.toml\fR and
+ships in the source tree as \fIexamples/config.toml\fR. If no file exists,
+built-in starter modules (\fBgg\fR, \fBapp\fR, \fBaw\fR, \fBpac\fR,
+\fBsh\fR, \fBpo\fR) are used.
+.PP
+Modules mirror the predecessor launcher's schema (\fIprefix\fR, \fIdescription\fR,
+\fIcmd\fR, \fIwith_argument\fR, \fIurl_encode\fR, \fIunbind_proc\fR) and add
+\fIicon\fR, \fIkind\fR (\fB"apps"\fR for the desktop index, \fB"choices"\fR
+for fixed menus with \fB[[modules.choices]]\fR) and \fIterminal\fR.
+.SH FILES
+.TP
+.I examples/config.toml
+Annotated example configuration.
+.TP
+.I ~/.config/nimenu/config.toml
+User configuration ([general], [interface] colours/layout, [window]
+height/font for the native X11 window).
+.SH SEE ALSO
+.BR fzf (1)

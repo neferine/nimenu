@@ -1,0 +1,180 @@
+# nimenu example configuration
+# Copy to ~/.config/nimenu/config.toml and edit. No config is required:
+# the built-in defaults (app search, bangs, modules) work as-is.
+# Split-out files: uncomment the next line to merge a sibling file
+# (paths are relative to this file; included modules are appended,
+# other included settings are overridden by this file):
+# include = "modules.toml"
+
+[general]
+height = 1 # rows: 1 = single layout, 2 = double layout
+empty_module = "app" # Enter on empty input
+default_module = "gg" # input matching no prefix (CLI dispatch)
+alternative_module = "" # Alt+Enter module (empty = off)
+control_module = "" # Ctrl+Enter module (empty = off)
+exec_cmd = "sh -c" # shell that runs module commands
+terminal_cmd = "" # for terminal=true items; empty = auto-detect ($TERMINAL, then an installed terminal)
+
+[interface]
+layout = "single" # or "double" (suggestions on the second row)
+prompt_sign = "" # optional text before the input, e.g. "> "
+prompt_sign_color = "#5F9E8B"
+gap_after_input = "    " # space/divider after the input box
+input_width = 0 # input box width in columns; 0 = auto (quarter width)
+input_bg_color = "" # input box background; empty = same as the strip
+overflow_left = "‹" # marker when suggestions scroll off the left
+overflow_right = "›" # marker when suggestions scroll off the right
+padding = [0, 0, 0, 1] # interior padding: [top, right, bottom, left]
+
+# Colours (hex RGB). Change these values to restyle the strip.
+background_color = "#1F5A5C"
+text_color = "#EBE6DF"
+separator = ", "
+separator_color = "#8EA3A0"
+prefix_color = "#5F9E8B"
+description_color = "#EBE6DF"
+selection_bg = "#EBE6DF"
+selection_fg = "#1F5A5C"
+selection_marker = "▌ "
+selection_marker_color = "#B95538"
+icon_color = "#C8BFAE"
+hint_color = "#C8BFAE"
+error_color = "#B95538"
+empty_text = "no matches" # shown when nothing matches
+
+show_icons = true # app/bang logos next to items
+show_hint = true # hint text (double layout; errors always show)
+show_selection_marker = true # marker before the selected item
+selection_bold = true # bold the selected item's text
+item_trailing_space = false # space before the separator
+
+[window]
+# Native X11 window settings.
+font_family = "Iosevka Nerd Font" # or set font_path below
+font_size = 12
+position = "top" # or "bottom"
+height_px = 31 # strip height in pixels (matches a typical i3bar)
+# font_path = "/path/to/font.ttf"
+
+# --- modules -------------------------------------------------------------
+# Typed prefixes for the window and the CLI. Fields:
+#   prefix        what you type first (e.g. `gg rust`)
+#   description   label shown in suggestions
+#   cmd           command to run; {} is replaced by the rest of the line
+#   with_argument the rest of the line becomes the {} argument
+#   url_encode    encode the argument for use in a URL
+#   unbind_proc   detach, so the program outlives the launcher window
+#   kind          "apps" (desktop app index) or "choices" (fixed menu)
+#   icon          optional Nerd Font glyph shown before the label
+
+[[modules]]
+description = "google search"
+prefix = "gg"
+cmd = "xdg-open 'https://www.google.com/search?q={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF0AC"
+
+[[modules]]
+description = "desktop programs"
+prefix = "app"
+kind = "apps"
+icon = "\uF009"
+
+[[modules]]
+description = "power menu"
+prefix = "po"
+kind = "choices"
+icon = "\uF011"
+
+[[modules.choices]]
+label = "reboot"
+cmd = "systemctl reboot"
+icon = "\uF021"
+
+[[modules.choices]]
+label = "shutdown"
+cmd = "systemctl poweroff"
+icon = "\uF011"
+
+[[modules.choices]]
+label = "logout"
+cmd = "loginctl terminate-session \"$(loginctl session-status | head -n1 | awk '{print $1}')\""
+icon = "\uF08B"
+
+[[modules.choices]]
+label = "suspend"
+cmd = "systemctl suspend"
+icon = "\uF186"
+
+[[modules.choices]]
+label = "hibernate"
+cmd = "systemctl hibernate"
+icon = "\uF186"
+
+[[modules.choices]]
+label = "lock"
+cmd = "loginctl lock-session"
+icon = "\uF023"
+
+[[modules]]
+description = "run commands"
+prefix = "sh"
+cmd = "{}"
+with_argument = true
+unbind_proc = true
+icon = "\uF120"
+
+[[modules]]
+description = "search archwiki"
+prefix = "aw"
+cmd = "xdg-open 'https://wiki.archlinux.org/index.php?search={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF02D"
+
+[[modules]]
+description = "search packages"
+prefix = "pac"
+cmd = "xdg-open 'https://archlinux.org/packages/?q={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF1B2"
+
+[[modules]]
+description = "search the AUR"
+prefix = "aur"
+cmd = "xdg-open 'https://aur.archlinux.org/packages?K={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF1B2"
+
+[[modules]]
+description = "cambridge dict"
+prefix = "dc"
+cmd = "xdg-open 'https://dictionary.cambridge.org/dictionary/english/{}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF0AC"
+
+# Optional examples using fzf/yazi:
+[[modules]]
+description = "open files (fzf)"
+prefix = "fo"
+cmd = """
+find $HOME -type f -not -path '*/.cache/*' 2>/dev/null | fzf --cycle --gutter ' ' --color 'pointer:1,info:8,separator:8,scrollbar:0' | setsid -f xargs -r -I [] xdg-open '[]'
+"""
+icon = "\uF15B"
+
+[[modules]]
+description = "open dirs (yazi)"
+prefix = "yz"
+cmd = """
+find $HOME -type d -not -path '*/.cache/*' 2>/dev/null | fzf --cycle --gutter ' ' --color 'pointer:1,info:8,separator:8,scrollbar:0' | xargs -r -I [] setsid -f "$(echo $TERM | sed 's/xterm-//g')" -e yazi '[]'
+"""
+icon = "\uF07B"

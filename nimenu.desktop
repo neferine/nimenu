@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nimenu
+GenericName=Application Launcher
+Comment=A fast single-row module and application launcher
+Exec=nimenu
+Icon=utilities-terminal
+Terminal=false
+Categories=Utility;System;
+Keywords=launcher;runner;applications;
+StartupNotify=false
