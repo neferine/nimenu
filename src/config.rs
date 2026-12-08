@@ -38,6 +38,10 @@ pub struct General {
     pub terminal_cmd: String,
     /// Key that prints the module cheatsheet (reserved).
     pub cheatsheet_entry: String,
+    /// Record submitted prompts in the history file and show zsh-style
+    /// ghost-text autosuggestions completing them. The CLI flags
+    /// `--autosuggest` / `--no-autosuggest` override this per run.
+    pub autosuggest: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -173,6 +177,7 @@ impl Default for General {
             vi_mode: false,
             terminal_cmd: String::new(), // empty = auto-detect at use site
             cheatsheet_entry: "?".to_owned(),
+            autosuggest: true,
         }
     }
 }
@@ -616,6 +621,13 @@ mod tests {
         assert_eq!(interface.input_bg_color, "");
         assert_eq!(interface.prompt_sign, "");
         assert_eq!(interface.overflow_right, "›");
+    }
+
+    #[test]
+    fn autosuggest_defaults_on_and_parses_off() {
+        assert!(General::default().autosuggest);
+        let config: Config = toml::from_str("[general]\nautosuggest = false\n").unwrap();
+        assert!(!config.general.autosuggest);
     }
 
     #[test]

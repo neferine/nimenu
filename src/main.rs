@@ -1,6 +1,7 @@
 mod apps;
 mod bangs;
 mod config;
+mod history;
 mod matcher;
 mod modules;
 mod theme;
@@ -12,6 +13,7 @@ use std::process::ExitCode;
 
 use apps::AppIndex;
 use config::Config;
+use history::History;
 use matcher::{Entry, Matcher};
 use modules::{Resolution, build_choice_command, build_command, execute, resolve};
 use window::Action;
@@ -23,6 +25,9 @@ struct Cli {
     dry_run: bool,
     help: bool,
     version: bool,
+    /// `Some(true/false)` when `--autosuggest`/`--no-autosuggest` was
+    /// given; overrides `general.autosuggest` from the config.
+    autosuggest: Option<bool>,
 }
 
 fn main() -> ExitCode {
@@ -47,13 +52,16 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
 
-    let config = Config::load(cli.config.as_deref()).map_err(|error| error.to_string())?;
+    let mut config = Config::load(cli.config.as_deref()).map_err(|error| error.to_string())?;
+    if let Some(autosuggest) = cli.autosuggest {
+        config.general.autosuggest = autosuggest;
+    }
 
     if let Some(prompt) = cli.prompt.as_deref() {
         return dispatch_prompt(prompt, &config, cli.dry_run);
     }
 
-    match window::run(&config)? {
+    match window::run(&config, cli.dry_run)? {
         None => Ok(()),
         Some(Action::Launch(spec)) => {
             if cli.dry_run {
@@ -90,6 +98,8 @@ fn parse_cli(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             "-h" | "--help" => cli.help = true,
             "-V" | "--version" => cli.version = true,
             "-d" | "--dry-run" => cli.dry_run = true,
+            "--autosuggest" => cli.autosuggest = Some(true),
+            "--no-autosuggest" => cli.autosuggest = Some(false),
             "-c" | "--config" => {
                 let path = args
                     .next()
@@ -126,12 +136,16 @@ right. With a PROMPT, it dispatches immediately (scripts).
 OPTIONS:
     -c, --config <PATH>   Use an alternative config file
     -d, --dry-run         Print the command/URL instead of running it
+        --autosuggest     Suggest completions from prompt history (ghost text)
+        --no-autosuggest  Turn history autosuggestions off for this run
     -h, --help            Show this help
     -V, --version         Show the version
 
 KEYBINDS:
     Enter                 Launch/run the selected suggestion
-    Right/Left            Next/previous suggestion (caret to end)
+    Right/Left            Next/previous suggestion (caret to end);
+                          Right at the end of the line / Ctrl+F accepts
+                          the history autosuggestion instead
     Up/Down               Move the text cursor
     Tab                   Complete the selected suggestion
     PageUp / PageDown     Move the selection by 10
@@ -147,7 +161,13 @@ BANGS:
     !aw ArchWiki   !pac packages   !aur AUR   !gh GitHub   !dc dictionary
     !f/!fzf find files (fzf)   !d find dirs   !help list bangs
     Type just ! to filter the list to bang suggestions.
-    Text matching no app is searched on Google instead.",
+    Text matching no app is searched on Google instead.
+
+HISTORY:
+    Submitted prompts are kept in ~/.local/state/nimenu/history
+    (or $NIMENU_HISTORY) and offered as ghost-text completions while
+    typing. Disable with --no-autosuggest or general.autosuggest=false;
+    dry runs never record history.",
         version = env!("CARGO_PKG_VERSION")
     )
 }
@@ -155,6 +175,12 @@ BANGS:
 fn dispatch_prompt(prompt: &str, config: &Config, dry_run: bool) -> Result<(), String> {
     if prompt.trim().is_empty() {
         return Ok(());
+    }
+
+    // Remember what was submitted so the window can autosuggest it later.
+    // Dry runs are previews and never touch the history file.
+    if config.general.autosuggest && !dry_run {
+        History::record_default(prompt);
     }
 
     // fzf picker bangs first (they open a terminal, not a search).
@@ -270,5 +296,37 @@ fn dispatch_choices(
         Ok(())
     } else {
         execute(&spec)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Cli {
+        parse_cli(args.iter().map(|arg| arg.to_string())).unwrap()
+    }
+
+    #[test]
+    fn autosuggest_flags_toggle_the_override() {
+        assert_eq!(parse(&[]).autosuggest, None);
+        assert_eq!(parse(&["--autosuggest"]).autosuggest, Some(true));
+        assert_eq!(parse(&["--no-autosuggest"]).autosuggest, Some(false));
+        // The last flag wins when both are given.
+        assert_eq!(
+            parse(&["--autosuggest", "--no-autosuggest"]).autosuggest,
+            Some(false)
+        );
+        assert_eq!(
+            parse(&["--no-autosuggest", "--autosuggest"]).autosuggest,
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn autosuggest_flags_do_not_swallow_the_prompt() {
+        let cli = parse(&["--no-autosuggest", "gg", "rust"]);
+        assert_eq!(cli.prompt.as_deref(), Some("gg rust"));
+        assert!(parse(&["--", "--autosuggest"]).prompt.as_deref() == Some("--autosuggest"));
     }
 }

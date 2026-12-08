@@ -26,6 +26,15 @@ Use an alternative configuration file.
 .TP
 \fB\-d\fR, \fB\-\-dry-run\fR
 Print the command that would run instead of executing it.
+Dry runs never record prompt history.
+.TP
+\fB\-\-autosuggest\fR
+Show history autosuggestions (ghost text completing earlier prompts)
+for this run, overriding \fIgeneral.autosuggest\fR in the config.
+.TP
+\fB\-\-no-autosuggest\fR
+Turn history autosuggestions off for this run (nothing is recorded
+either).
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Show a summary of options and keybinds.
@@ -40,6 +49,9 @@ argument; on a provider (\fBapp\fR/\fBpo\fR), enters provider mode.
 .TP
 .B Tab
 Complete the selected module prefix into the input (again to undo).
+.TP
+.B Right (at end of line), Ctrl+F
+Accept the history autosuggestion ghost-completing the current input.
 .TP
 .B Shift+Tab, Left, Right, Ctrl+P, Ctrl+N
 Move the selection (Right is next, Left is previous).
@@ -81,5 +93,10 @@ Annotated example configuration.
 .I ~/.config/nimenu/config.toml
 User configuration ([general], [interface] colours/layout, [window]
 height/font for the native X11 window).
+.TP
+.I ~/.local/state/nimenu/history
+Submitted prompts, newest first, used for autosuggestions
+(override with $NIMENU_HISTORY; disable with \fIgeneral.autosuggest\fR = false
+or \fB\-\-no-autosuggest\fR).
 .SH SEE ALSO
 .BR fzf (1)

@@ -13,6 +13,7 @@ use x11rb::rust_connection::RustConnection;
 use crate::apps::AppIndex;
 use crate::bangs::{self, Bang};
 use crate::config::Config;
+use crate::history::History;
 use crate::modules::{self, CommandSpec};
 use crate::theme::{Rgb, Theme};
 
@@ -502,6 +503,11 @@ struct App {
     theme: Theme,
     renderer: Renderer,
     apps: AppIndex,
+    history: History,
+    history_path: Option<PathBuf>,
+    /// Record submitted input to the history file (autosuggest on and
+    /// not a dry run).
+    record_history: bool,
     logos: Vec<Option<LogoImage>>,
     app_logos: Vec<Option<LogoImage>>,
     keymap: HashMap<(u8, u8), u32>,
@@ -529,7 +535,7 @@ struct App {
     mapped: bool,
 }
 
-pub fn run(cfg: &Config) -> Result<Option<Action>, String> {
+pub fn run(cfg: &Config, dry_run: bool) -> Result<Option<Action>, String> {
     let (conn, screen_num) = RustConnection::connect(None)
         .map_err(|e| format!("cannot connect to X11 (is DISPLAY set?): {e}"))?;
     let setup = conn.setup();
@@ -659,6 +665,12 @@ pub fn run(cfg: &Config) -> Result<Option<Action>, String> {
 
     let app_logos = load_app_icons(&apps);
 
+    let (history, history_path) = if cfg.general.autosuggest {
+        History::load_default()
+    } else {
+        (History::new(), None)
+    };
+
     let mut app = App {
         conn,
         win,
@@ -670,6 +682,9 @@ pub fn run(cfg: &Config) -> Result<Option<Action>, String> {
         theme: Theme::from_interface(&cfg.interface),
         renderer,
         apps,
+        history,
+        history_path,
+        record_history: cfg.general.autosuggest && !dry_run,
         logos: load_logos(),
         app_logos,
         keymap,
@@ -1100,7 +1115,85 @@ impl App {
         }
     }
 
+    // -- history autosuggestions -------------------------------------------
+
+    /// The string a history entry must start with to be suggested for the
+    /// current mode/input, when autosuggestions apply: enabled, caret at
+    /// the end of the line, and in Main or BangQuery mode.
+    fn history_prefix(&self) -> Option<String> {
+        if !self.cfg.general.autosuggest || self.cursor != self.input.len() {
+            return None;
+        }
+        match &self.mode {
+            Mode::Main => Some(self.input_text()),
+            Mode::BangQuery(bang) => {
+                let query = self.input_text();
+                if query.is_empty() {
+                    None
+                } else {
+                    Some(format!("{} {}", bang.token, query))
+                }
+            }
+            Mode::Help | Mode::Picker { .. } => None,
+        }
+    }
+
+    /// Only the part after the typed prefix — the ghost text to draw.
+    fn autosuggestion_suffix(&self) -> Option<String> {
+        let prefix = self.history_prefix()?;
+        let entry = self.history.suggest(&prefix)?;
+        Some(suggestion_suffix(entry, &prefix))
+    }
+
+    /// Replace the input with the autosuggestion. Returns false when
+    /// there is nothing to accept.
+    fn accept_autosuggestion(&mut self) -> bool {
+        let Some(prefix) = self.history_prefix() else {
+            return false;
+        };
+        let Some(entry) = self.history.suggest(&prefix).map(str::to_owned) else {
+            return false;
+        };
+        self.input = match &self.mode {
+            // The editable text omits the bang token already shown as
+            // the prompt sign.
+            Mode::BangQuery(bang) => suggestion_suffix(&entry, &format!("{} ", bang.token))
+                .chars()
+                .collect(),
+            _ => entry.chars().collect(),
+        };
+        self.cursor = self.input.len();
+        self.refilter();
+        true
+    }
+
+    /// The history entry to record if the current input is submitted,
+    /// for modes where the input line is a query (not Help/Picker).
+    fn history_candidate(&self) -> Option<String> {
+        if !self.record_history {
+            return None;
+        }
+        match &self.mode {
+            Mode::Main => Some(self.input_text()),
+            Mode::BangQuery(bang) => Some(format!("{} {}", bang.token, self.input_text())),
+            Mode::Help | Mode::Picker { .. } => None,
+        }
+    }
+
     fn activate(&mut self, force_search: bool) -> Flow {
+        let candidate = self.history_candidate();
+        let flow = self.activate_inner(force_search);
+        // Only an actual submission (not a mode transition such as
+        // entering a bang prompt) goes into the history.
+        if matches!(flow, Flow::Done(Some(_)))
+            && let Some(entry) = candidate
+        {
+            self.history.record(&entry, self.history_path.as_deref());
+        }
+        flow
+    }
+
+    fn activate_inner(&mut self, force_search: bool) -> Flow {
         match self.mode.clone() {
             Mode::Picker { .. } => {
                 let _ = force_search;
@@ -1236,7 +1329,9 @@ impl App {
             Mode::Picker { .. } => {
                 self.activate(false);
             }
-            Mode::BangQuery(_) => {}
+            Mode::BangQuery(_) => {
+                self.accept_autosuggestion();
+            }
             Mode::Help => {
                 if let Some(Item {
                     hit: Hit::Bang(bang),
@@ -1248,6 +1343,9 @@ impl App {
             }
             Mode::Main => {
                 let Some(item) = self.selected_item().cloned() else {
+                    // Nothing to complete from the list: fall back to
+                    // accepting the history autosuggestion, if any.
+                    self.accept_autosuggestion();
                     return;
                 };
                 match item.hit {
@@ -1296,6 +1394,11 @@ impl App {
     }
 
     fn on_right(&mut self) {
+        // At the end of the line, Right accepts the history
+        // autosuggestion (zsh-style) instead of moving the selection.
+        if self.cursor == self.input.len() && self.accept_autosuggestion() {
+            return;
+        }
         match self.mode {
             Mode::Main | Mode::Help | Mode::Picker { .. } => {
                 self.move_selection(1);
@@ -1417,6 +1520,9 @@ impl App {
                     }
                     'd' => self.delete_char(),
                     'h' => self.backspace(),
+                    'f' => {
+                        self.accept_autosuggestion();
+                    }
                     'n' => self.move_selection(1),
                     'p' => self.move_selection(-1),
                     'c' => return Flow::Done(None),
@@ -1602,6 +1708,10 @@ impl App {
         }
         self.last_input_scroll = scroll;
 
+        // History autosuggestion ghost (only when the caret is at the
+        // end, where the suffix continues the typed text).
+        let suggestion = self.autosuggestion_suffix();
+
         // Text (clipped per-pixel by the draw helpers).
         let mut pen = x0 - scroll;
         for ch in text.chars() {
@@ -1610,9 +1720,33 @@ impl App {
                 .draw_glyph(buf, bw, bh, pen, baseline, ch, self.theme.text);
         }
 
+        // Ghost suffix, dimmed, clipped at the input segment edge.
+        if let Some(suffix) = &suggestion {
+            let mut ghost_pen = pen;
+            for ch in suffix.chars() {
+                if ghost_pen >= limit_x {
+                    break;
+                }
+                ghost_pen += self.renderer.draw_glyph(
+                    buf,
+                    bw,
+                    bh,
+                    ghost_pen,
+                    baseline,
+                    ch,
+                    self.theme.suggestion,
+                );
+            }
+        }
+
         // Caret block.
         let caret_x = x0 + caret_rel - scroll;
-        let caret_ch = self.input.get(self.cursor).copied().unwrap_or(' ');
+        let caret_ch = self
+            .input
+            .get(self.cursor)
+            .copied()
+            .or_else(|| suggestion.as_ref().and_then(|suffix| suffix.chars().next()))
+            .unwrap_or(' ');
         let caret_w = self.renderer.advance(caret_ch).max(2.0);
         let cap = self.renderer.cap_height;
         let cy = row_top + (self.line_height as f32 - cap) / 2.0;
@@ -1628,6 +1762,11 @@ impl App {
         );
         if self.cursor < self.input.len() {
             let c = self.input[self.cursor];
+            self.renderer
+                .draw_glyph(buf, bw, bh, caret_x, baseline, c, self.theme.background);
+        } else if let Some(c) = suggestion.as_ref().and_then(|suffix| suffix.chars().next()) {
+            // Caret sits on the first ghost character, like a character
+            // under the caret in the middle of the line.
             self.renderer
                 .draw_glyph(buf, bw, bh, caret_x, baseline, c, self.theme.background);
         }
@@ -1983,6 +2122,12 @@ impl App {
     }
 }
 
+/// The part of a history `entry` beyond the typed `prefix` (by chars,
+/// since a case-insensitive prefix match can differ in byte length).
+fn suggestion_suffix(entry: &str, prefix: &str) -> String {
+    entry.chars().skip(prefix.chars().count()).collect()
+}
+
 /// Width of the fixed input segment: `input_width` columns when set,
 /// otherwise a quarter of the screen width.
 fn segment_width_px(input_width_cols: u16, screen_w: u16, space_advance: f32) -> f32 {
@@ -2308,6 +2453,18 @@ mod tests {
     #[test]
     fn segment_width_defaults_to_quarter_screen() {
         assert_eq!(segment_width_px(0, 1920, 9.0), 480.0);
+    }
+
+    #[test]
+    fn suggestion_suffix_drops_the_typed_prefix() {
+        assert_eq!(suggestion_suffix("gg rust macros", "gg ru"), "st macros");
+        assert_eq!(suggestion_suffix("!yt lofi beats", "!yt "), "lofi beats");
+        assert_eq!(
+            suggestion_suffix("héllo", "hé"),
+            "llo",
+            "char-based, not byte-based"
+        );
+        assert_eq!(suggestion_suffix("gg", "gg"), "");
     }
 
     #[test]

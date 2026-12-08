@@ -45,6 +45,13 @@ Suggestions are laid out horizontally on the same row:
 - **Scriptable** — `nimenu '!ddg hello there!'` or `nimenu 'gg hello there!'` dispatches
   immediately without opening the UI; `-d/--dry-run` prints the command
   instead of running it.
+- **History autosuggestions** — submitted prompts are remembered
+  (`~/.local/state/nimenu/history`, override with `$NIMENU_HISTORY`) and,
+  while you type a prefix of an earlier prompt, the rest appears as dim
+  ghost text (zsh-style). Accept with `Right` at the end of the line or
+  `Ctrl+F`. On by default; turn off with `--no-autosuggest` or
+  `general.autosuggest = false` in the config (CLI flag wins), back on
+  with `--autosuggest`. Dry runs never record history.
 
 ## Install
 
@@ -81,6 +88,7 @@ nimenu '!f'              # in-window file picker
 | --- | --- |
 | `Enter` | Run the selected suggestion / submit |
 | `Tab` | Complete the selected suggestion (app name, or arm its bang) |
+| `→` at end of line, `Ctrl+F` | Accept the history autosuggestion (ghost text) |
 | `Shift+Tab`, `←`, `→`, `Ctrl+P/N` | Move selection |
 | `↑`, `↓`, `Home`, `End`, `Ctrl+A/E` | Move cursor (`Ctrl+←/→`: by word) |
 | `PageUp`/`PageDown` | Move selection by 10 |
@@ -153,6 +161,7 @@ empty_module = "app"    # Enter on empty input
 default_module = "gg"   # unknown input goes here
 exec_cmd = "sh -c"
 terminal_cmd = ""            # empty = auto-detect terminal
+autosuggest = true           # history ghost suggestions (default on)
 
 [interface]
 layout = "single"            # "single" (one row) or "double" (two rows)
@@ -198,6 +207,17 @@ detaches the process (`setsid`) so GUI apps outlive the launcher window.
 `terminal = true` wraps the command in `general.terminal_cmd -e …` for
 interactive programs. `--config <path>` or the `NIMENU_CONFIG`
 environment variable overrides the config file location.
+
+With `autosuggest` on (the default), every submitted prompt — typed in
+the window or given as a one-shot CLI argument — is stored in
+`~/.local/state/nimenu/history` (most recent first, duplicates moved to
+the front, capped at 1000; `$NIMENU_HISTORY` or `$XDG_STATE_HOME`
+override the location). While typing, the newest entry starting with
+what you've typed is shown as dim ghost text after the caret; press
+`Right` (caret at end) or `Ctrl+F` to accept it whole. `--autosuggest` /
+`--no-autosuggest` override `general.autosuggest` for a single run;
+with autosuggestions off nothing is recorded either. `-d/--dry-run`
+never records.
 
 ## Icons
 

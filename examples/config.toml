@@ -14,6 +14,11 @@ alternative_module = "" # Alt+Enter module (empty = off)
 control_module = "" # Ctrl+Enter module (empty = off)
 exec_cmd = "sh -c" # shell that runs module commands
 terminal_cmd = "" # for terminal=true items; empty = auto-detect ($TERMINAL, then an installed terminal)
+autosuggest = true # history ghost suggestions (see below); CLI: --autosuggest/--no-autosuggest
+# With autosuggest on, submitted prompts are kept in
+# ~/.local/state/nimenu/history (override with $NIMENU_HISTORY) and, while
+# typing a prefix of one, the rest is shown as dim ghost text. Accept it
+# with Right (at end of line) or Ctrl+F. Dry runs never record history.
 
 [interface]
 layout = "single" # or "double" (suggestions on the second row)

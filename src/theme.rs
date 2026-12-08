@@ -22,6 +22,8 @@ pub struct Theme {
     pub separator: Rgb,
     pub selection_bg: Rgb,
     pub selection_fg: Rgb,
+    /// Dimmed text for the history autosuggestion ghost.
+    pub suggestion: Rgb,
 }
 
 impl Theme {
@@ -36,8 +38,16 @@ impl Theme {
             separator: parse_color(&interface.separator_color, Rgb::new(200, 191, 174)),
             selection_bg,
             selection_fg: parse_color(&interface.selection_fg, text),
+            suggestion: dim(text, background),
         }
     }
+}
+
+/// Blend `fg` towards `bg` so it reads as a faded version of the text
+/// (used for the autosuggestion ghost).
+fn dim(fg: Rgb, bg: Rgb) -> Rgb {
+    let mix = |from: u8, to: u8| ((from as u16 * 45 + to as u16 * 55) / 100) as u8;
+    Rgb::new(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
 }
 
 /// Parse `#RRGGBB`, `RRGGBB`, or a small set of human-friendly names.
